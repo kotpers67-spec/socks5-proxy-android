@@ -5,12 +5,14 @@ import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import com.socks5proxy.app.telemetry.InstallTelemetry
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -48,11 +50,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        InstallTelemetry.initialize(this)
         requestNotificationPermission()
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             val tunnelStatus by viewModel.tunnelStatus.collectAsState()
+
+            LaunchedEffect(uiState.isDarkTheme) {
+                InstallTelemetry.setThemeFeature(uiState.isDarkTheme)
+            }
 
             Socks5ProxyTheme(darkTheme = uiState.isDarkTheme) {
                 MainScreen(
@@ -162,9 +169,15 @@ class MainActivity : ComponentActivity() {
                 Socks5VpnService.start(this)
             }
         } catch (e: Exception) {
+            InstallTelemetry.recordError("STARTUP_FAILED")
             Toast.makeText(this, "Не удалось инициализировать VPN: ${e.message}", Toast.LENGTH_SHORT).show()
             Socks5VpnService.updateStatus(TunnelStatus(TunnelState.ERROR, "Ошибка инициализации VPN: ${e.message}"))
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        InstallTelemetry.foreground()
     }
 
     companion object {
